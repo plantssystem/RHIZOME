@@ -40,6 +40,8 @@ main{display:flex;gap:16px;justify-content:center;margin-bottom:10px}
 #splash canvas{position:absolute;inset:0;width:100%;height:100%}
 #splash h2{position:relative;font-size:clamp(34px,8vw,92px);letter-spacing:.5em;padding-left:.5em;font-weight:200;color:#dfffe3;text-shadow:0 0 30px #3c8}
 #splash p{position:relative;color:#8fb894;margin-top:14px;text-align:center}
+#logo{display:flex;flex-direction:column;align-self:stretch!important}#logo b{margin-top:2px!important}
+#meadow{display:block;width:100%;height:84px;margin-top:auto;pointer-events:none}
 </style></head><body>
 <div id="splash"><canvas id="sc"></canvas><h2>RHIZOME</h2><p>八本の根が共鳴する楽器<br>for KORG nanoKONTROL2</p><p>クリックして起動</p><p style="font-size:11px">created by plantssystem</p></div>
 <header><h1>RHIZOME</h1><small>created by plantssystem</small><span id="midi">MIDI: 未接続</span><button class="btn" id="latch" style="padding:0 8px">画面ボタン固定: OFF</button></header>
@@ -128,7 +130,7 @@ function shown(i,knob){
 }
 (function build(){
   const nk=$('#nk'),left=document.createElement('div');left.id='left';nk.appendChild(left);
-  left.innerHTML='<div id="logo"><div>PlantsSystem</div><b>RHIZOME</b></div>';
+  left.innerHTML='<div id="logo"><div>PlantsSystem</div><b>RHIZOME</b><canvas id="meadow" aria-hidden="true"></canvas></div>';
   const rows=[[[58,'TR◀'],[59,'TR▶']],[[46,'CYC'],[60,'SET'],[61,'M◀'],[62,'M▶']],[[43,'◀◀'],[44,'▶▶'],[42,'■'],[41,'▶'],[45,'●']]];
   rows.forEach(r=>{r.forEach((c,k)=>{const b=button(left,c[0],c[1]);if(!k)b.style.gridColumnStart=1;});});
   for(let i=0;i<8;i++){
@@ -143,6 +145,40 @@ function shown(i,knob){
 $('#latch').onclick=()=>{latch=!latch;$('#latch').textContent='画面ボタン固定: '+(latch?'ON':'OFF');};
 addEventListener('keydown',e=>{if(!e.repeat&&e.key>='1'&&e.key<='8')control(31+ +e.key,127);});
 addEventListener('keyup',e=>{if(e.key>='1'&&e.key<='8')control(31+ +e.key,0);});
+
+/* ---- 草花 (TENDRILの余白と同じ花)。根ごとに一株、発音で開く ---- */
+(function(){
+  const mc=$('#meadow'),m=mc.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const FC=['#a8e06a','#5fd3c4','#f0b45a','#e884a8'];
+  let seed=7;const sr=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const plants=Array.from({length:8},(_,i)=>({x:.04+.92*(i+.35+sr()*.3)/8,h:.62+sr()*.36,lean:sr()-.5,ph:sr()*6.3,r:.85+sr()*.3,open:0}));
+  const blades=Array.from({length:70},()=>({x:sr(),h:.08+sr()*.24,lean:sr()-.5,ph:sr()*6.3,a:.18+sr()*.35}));
+  function head(n,r,o){const c=FC[n];m.fillStyle=c;
+    if(n===0){for(let k=0;k<9;k++){m.save();m.rotate(k*Math.PI*2/9);m.beginPath();m.ellipse(0,-r*(.35+.55*o),r*.2,r*(.3+.45*o),0,0,7);m.fill();m.restore()}m.fillStyle='#f6e7a1';m.beginPath();m.arc(0,0,r*.28,0,7);m.fill()}
+    else if(n===1){const s=r*(.45+.55*o);m.beginPath();m.moveTo(-s,s);m.quadraticCurveTo(-s*.8,-s*1.1,0,-s*.9);m.quadraticCurveTo(s*.8,-s*1.1,s,s);m.quadraticCurveTo(s*.5,s*.55,0,s);m.quadraticCurveTo(-s*.5,s*.55,-s,s);m.fill()}
+    else if(n===2){for(let k=0;k<5;k++){m.save();m.rotate(k*Math.PI*2/5);m.beginPath();m.arc(0,-r*(.2+.35*o),r*(.28+.3*o),0,7);m.fill();m.restore()}m.fillStyle='#121a15';m.beginPath();m.arc(0,0,r*.24,0,7);m.fill()}
+    else{for(let k=0;k<7;k++){const a=k*2.4,d=r*(.25+.12*k)*(.6+.6*o);m.beginPath();m.arc(Math.cos(a)*d,Math.sin(a)*d*.7,r*(.12+.16*o),0,7);m.fill()}}}
+  let last=0;
+  (function meadow(t){requestAnimationFrame(meadow);
+    const w=mc.clientWidth,h=mc.clientHeight,dpr=devicePixelRatio||1;if(!w)return;
+    if(mc.width!==Math.round(w*dpr)||mc.height!==Math.round(h*dpr)){mc.width=Math.round(w*dpr);mc.height=Math.round(h*dpr)}
+    const dt=Math.min(100,(t||0)-last);last=t||0;
+    m.setTransform(dpr,0,0,dpr,0,0);m.clearRect(0,0,w,h);const time=still?0:(t||0)/1000,base=h-1;
+    m.lineCap='round';m.lineWidth=1.2;m.strokeStyle='#6f9f58';
+    blades.forEach(b=>{const x=b.x*w,len=b.h*h,sway=Math.sin(time*.9+b.ph)*len*.07;m.globalAlpha=b.a;m.beginPath();m.moveTo(x,base);m.quadraticCurveTo(x+b.lean*len*.2,base-len*.6,x+b.lean*len*.8+sway,base-len);m.stroke()});
+    plants.forEach((p,i)=>{
+      /* 弾いた瞬間(flash)と、鳴り続ける音の大きさ(energy)で開き、ゆっくり閉じる */
+      const n=st?st[i*12+4]:i%4;
+      const snd=st?Math.min(1,Math.max(st[i*12+6],st[i*12+5]*9)):0;
+      p.open=Math.max(p.open*Math.pow(.975,dt/16.7),snd);
+      const o=p.open,x=p.x*w,len=p.h*(h-16),sway=Math.sin(time*.7+p.ph)*len*.04+o*1.5*Math.sin(time*9+i),tx=x+p.lean*len*.3+sway,ty=base-len,cx=x-p.lean*len*.15,cy=base-len*.55;
+      m.globalAlpha=.7;m.strokeStyle='#7fb069';m.lineWidth=1.4;m.beginPath();m.moveTo(x,base);m.quadraticCurveTo(cx,cy,tx,ty);m.stroke();m.fillStyle='#5f8f4c';
+      [.3,.55].forEach((k,j)=>{const u=1-k,lx=u*u*x+2*u*k*cx+k*k*tx,ly=u*u*base+2*u*k*cy+k*k*ty,side=(j?1:-1)*(p.lean<0?-1:1),l=len*.17;
+        m.beginPath();m.moveTo(lx,ly);m.quadraticCurveTo(lx+side*l*.5,ly-l*.8,lx+side*l,ly-l*.45);m.quadraticCurveTo(lx+side*l*.6,ly+l*.15,lx,ly);m.fill()});
+      m.save();m.translate(tx,ty);m.globalAlpha=.55+.45*o;head(n,8*p.r*(.55+.55*o),o);m.restore();});
+    m.globalAlpha=1;
+  })();
+})();
 
 /* ---- Web MIDI ---- */
 async function midi(){
